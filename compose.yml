@@ -29,5 +29,11 @@ services:
       Jwt__Issuer: IncidentManagementApp
       Jwt__Audience: IncidentManagementAppClient
       Jwt__AccessTokenMinutes: 10
+      DemoUsers__Users__0__Username: User1
+      DemoUsers__Users__0__Role: Admin
+      DemoUsers__Users__0__Password: DemoUser1Password! # Dev only - replace with a secure secret in production
+      DemoUsers__Users__1__Username: User2
+      DemoUsers__Users__1__Role: Operator
+      DemoUsers__Users__1__Password: DemoUser2Password! # Dev only - replace with a secure secret in production
     ports:
       - "8080:8080"

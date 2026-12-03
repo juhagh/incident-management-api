@@ -17,7 +17,8 @@ This project is designed to go beyond basic CRUD. Incidents are treated as real 
 
 - **Layered backend design** across API, Application, Domain, and Infrastructure
 - **Domain-enforced business rules** instead of relying only on controller validation
-- **JWT authentication** for protected command endpoints
+- **JWT authentication** for protected command endpoints, with PBKDF2-hashed credentials
+- **Validated configuration** using the options pattern with fail-fast startup checks
 - **Optimistic concurrency** using `ETag` and `If-Match`
 - **Conditional GET support** using `If-None-Match`
 - **DTO-based API contracts**
@@ -47,7 +48,7 @@ The solution is organised into separate projects with clear responsibilities:
 - **API** – controllers, authentication, HTTP concerns, response behaviour, ETag handling
 - **Application** – DTOs, interfaces, service orchestration, command/query handling
 - **Domain** – entities, enums, lifecycle rules, and business invariants
-- **Infrastructure** – EF Core persistence, mappings, token generation, and database access
+- **Infrastructure** – EF Core persistence, mappings, token generation, password hashing, and database access
 
 Request flow:
 
@@ -91,6 +92,15 @@ Implemented behaviour:
 - command endpoints require authentication
 
 This keeps reads simple while protecting write operations.
+
+Demo users are defined in configuration and hashed at startup with ASP.NET Core Identity's `PasswordHasher` (PBKDF2). No passwords are stored in source or in `appsettings.json`:
+
+- usernames and roles are in `appsettings.json`
+- passwords are supplied via environment variables (Docker Compose) or user-secrets (`dotnet run`)
+- missing passwords, unknown roles, or an empty user list stop the app at startup
+- logins with unknown usernames are verified against a dummy hash, so response time doesn't reveal which accounts exist
+
+The demo user store is a stepping stone. The next step is to have this API validate tokens issued by a dedicated identity service ([IdentityHub](https://github.com/juhagh/identityhub-api)).
 
 ### Optimistic concurrency and caching
 
@@ -185,13 +195,20 @@ The API will be available at `http://localhost:8080`.
 
 ### 2. Authenticate and get a JWT
 
+Docker Compose configures two demo users (development only):
+
+| Username | Password | Role |
+|---|---|---|
+| `User1` | `DemoUser1Password!` | Admin |
+| `User2` | `DemoUser2Password!` | Operator |
+
 ```bash
 curl http://localhost:8080/auth/login \
   --request POST \
   --header 'Content-Type: application/json' \
   --data '{
     "username": "User1",
-    "password": "VerySecretPassword1!"
+    "password": "DemoUser1Password!"
   }'
 ```
 
@@ -301,6 +318,22 @@ curl http://localhost:8080/api/incidents/$INCIDENT_ID/resolve \
 docker compose down
 ```
 
+### Running with `dotnet run` instead
+
+Start only the database with Docker, then supply the demo passwords with user-secrets (stored outside the repository):
+
+```bash
+docker compose up -d postgres-dev
+
+dotnet user-secrets set "DemoUsers:Users:0:Password" 'DemoUser1Password!' --project src/API
+dotnet user-secrets set "DemoUsers:Users:1:Password" 'DemoUser2Password!' --project src/API
+dotnet user-secrets set "Jwt:Key" "<a random string of at least 32 characters>" --project src/API
+
+dotnet run --project src/API
+```
+
+The API listens on `http://localhost:5073`, and the Scalar API reference is at `/scalar` in Development.
+
 ---
 
 ## Testing
@@ -317,6 +350,8 @@ The solution includes both domain unit tests and API integration tests.
 
 ### API integration tests cover
 
+- login with valid credentials, wrong passwords, unknown users, and case-insensitive usernames
+- a token issued by `/auth/login` authorising a protected endpoint
 - authenticated and unauthenticated endpoint access
 - GET success, 404, and conditional 304
 - incident creation behaviour
@@ -332,8 +367,7 @@ The goal of the test suite is to verify both business rules and the HTTP contrac
 
 - return structured ProblemDetails bodies for command failures
 - add filtering, sorting, and pagination for incident queries
-- replace in-memory users with persistent identity storage
-- add refresh tokens and a fuller authentication flow
+- validate JWTs issued by [IdentityHub](https://github.com/juhagh/identityhub-api) and remove the demo user store
 - expand documentation with additional request/response examples
 
 ---
