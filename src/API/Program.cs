@@ -2,10 +2,13 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Application.Interfaces;
 using Application.Services;
+using Domain.Entities;
 using Infrastructure.Auth;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 
@@ -32,7 +35,9 @@ builder.Services.AddScoped<IApplicationDbContext>(sp =>
 
 builder.Services.AddScoped<IIncidentService, IncidentService>();
 
-builder.Services.AddSingleton<InMemoryUserStore>();
+builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddSingleton<IUserRepository, InMemoryUserRepository>();
+builder.Services.AddSingleton<IAuthService, AuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 
 var jwtKey = builder.Configuration.GetValue<string>("Jwt:Key") 
@@ -43,6 +48,11 @@ var jwtIssuer = builder.Configuration.GetValue<string>("Jwt:Issuer")
 
 var jwtAudience = builder.Configuration.GetValue<string>("Jwt:Audience")
                   ?? throw new InvalidOperationException("JWT audience is not configured");
+
+builder.Services.AddOptions<DemoUsersOptions>()
+    .BindConfiguration(DemoUsersOptions.SectionName)
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<DemoUsersOptions>, DemoUsersOptionsValidator>();
 
 builder.Services.AddAuthentication(options =>
     {
