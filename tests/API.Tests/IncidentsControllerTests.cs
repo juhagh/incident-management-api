@@ -3,20 +3,17 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using API.Tests.Models;
-using Xunit.Abstractions;
 
 namespace API.Tests;
 
 public class IncidentsControllerTests 
     : IClassFixture<CustomWebApplicationFactory>, IClassFixture<AuthenticatedWebApplicationFactory>
 {
-    private readonly ITestOutputHelper _testOutputHelper;
     private readonly HttpClient _client;
     private readonly HttpClient _authenticatedClient;
 
-    public IncidentsControllerTests(CustomWebApplicationFactory factory, AuthenticatedWebApplicationFactory authFactory, ITestOutputHelper testOutputHelper)
+    public IncidentsControllerTests(CustomWebApplicationFactory factory, AuthenticatedWebApplicationFactory authFactory)
     {
-        _testOutputHelper = testOutputHelper;
         _client = factory.CreateClient();
         _authenticatedClient = authFactory.CreateClient();
         _authenticatedClient.DefaultRequestHeaders.Authorization =
@@ -26,7 +23,7 @@ public class IncidentsControllerTests
     [Fact]
     public async Task GetIncident_Returns200_AndETag()
     {   
-        var response = await _client.GetAsync("/api/incidents/1");
+        using var response = await _client.GetAsync("/api/incidents/1");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(response.Headers.ETag);
@@ -36,20 +33,20 @@ public class IncidentsControllerTests
     public async Task GetIncident_Returns304_WhenETagMatches()
     {
         // First request
-        var firstResponse = await _client.GetAsync("/api/incidents/1");
+        using var firstResponse = await _client.GetAsync("/api/incidents/1");
         firstResponse.EnsureSuccessStatusCode();
 
         var etag = firstResponse.Headers.ETag?.Tag;
         Assert.NotNull(etag);
 
         // Conditional request
-        var request = new HttpRequestMessage(
+        using var request = new HttpRequestMessage(
             HttpMethod.Get,
             "/api/incidents/1");
 
         request.Headers.TryAddWithoutValidation("If-None-Match", etag);
 
-        var secondResponse = await _client.SendAsync(request);
+        using var secondResponse = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.NotModified, secondResponse.StatusCode);
     }
@@ -57,7 +54,7 @@ public class IncidentsControllerTests
     [Fact]
     public async Task GetIncident_Returns404_WhenNotFound()
     {
-        var response = await _client.GetAsync("/api/incidents/999");
+        using var response = await _client.GetAsync("/api/incidents/999");
         
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -77,7 +74,7 @@ public class IncidentsControllerTests
             Encoding.UTF8,
             "application/json");
         
-        var response = await _client.PostAsync("/api/incidents", body);
+        using var response = await _client.PostAsync("/api/incidents", body);
     
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -99,7 +96,7 @@ public class IncidentsControllerTests
             "application/json");
 
         // Act
-        var response = await _authenticatedClient.PostAsync("/api/incidents", body);
+        using var response = await _authenticatedClient.PostAsync("/api/incidents", body);
         
         // Assert
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -117,7 +114,7 @@ public class IncidentsControllerTests
             "application/json");
 
         // Act
-        var response = await _authenticatedClient.PostAsync("/api/incidents", body);
+        using var response = await _authenticatedClient.PostAsync("/api/incidents", body);
         
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -137,7 +134,7 @@ public class IncidentsControllerTests
             Encoding.UTF8,
             "application/json");
 
-        var assignResponse = await _authenticatedClient.PostAsync($"/api/incidents/{id}/assign-engineer", assignBody);
+        using var assignResponse = await _authenticatedClient.PostAsync($"/api/incidents/{id}/assign-engineer", assignBody);
         
         Assert.Equal(HttpStatusCode.PreconditionRequired, assignResponse.StatusCode);
     }
@@ -158,13 +155,13 @@ public class IncidentsControllerTests
 
         var malformedEtag = "MalformedEtag";
 
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
         {
             Content = assignBody
         };
         request.Headers.TryAddWithoutValidation("If-Match", malformedEtag);
 
-        var assignResponse = await _authenticatedClient.SendAsync(request);
+        using var assignResponse = await _authenticatedClient.SendAsync(request);
         
         Assert.Equal(HttpStatusCode.BadRequest, assignResponse.StatusCode);
     }
@@ -186,13 +183,13 @@ public class IncidentsControllerTests
         // Valid format but non-matching value — any uint that won't match a fresh row version
         var staleEtag = "W/\"99999\"";
         
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
         {
             Content = assignBody
         };
         request.Headers.TryAddWithoutValidation("If-Match", staleEtag);
 
-        var assignResponse = await _authenticatedClient.SendAsync(request);
+        using var assignResponse = await _authenticatedClient.SendAsync(request);
         
         Assert.Equal(HttpStatusCode.PreconditionFailed, assignResponse.StatusCode);
         
@@ -212,13 +209,13 @@ public class IncidentsControllerTests
             Encoding.UTF8,
             "application/json");
         
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
         {
             Content = assignBody
         };
         request.Headers.TryAddWithoutValidation("If-Match", etag);
         
-        var assignResponse = await _authenticatedClient.SendAsync(request);
+        using var assignResponse = await _authenticatedClient.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, assignResponse.StatusCode);
         
         var incident = await assignResponse.Content.ReadFromJsonAsync<IncidentResponse>();
@@ -232,10 +229,10 @@ public class IncidentsControllerTests
     {
         var (id, etag) = await CreateIncidentAndGetETagAsync();
 
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/close");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/close");
         request.Headers.TryAddWithoutValidation("If-Match", etag);
         
-        var closeResponse = await _authenticatedClient.SendAsync(request);
+        using var closeResponse = await _authenticatedClient.SendAsync(request);
         Assert.Equal(HttpStatusCode.Conflict, closeResponse.StatusCode);
     }
     
@@ -253,13 +250,13 @@ public class IncidentsControllerTests
             Encoding.UTF8,
             "application/json");
         
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
         {
             Content = assignBody
         };
         request.Headers.TryAddWithoutValidation("If-Match", etag);
         
-        var assignResponse = await _client.SendAsync(request);
+        using var assignResponse = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Unauthorized, assignResponse.StatusCode);
     }
     
@@ -277,13 +274,13 @@ public class IncidentsControllerTests
             Encoding.UTF8,
             "application/json");
         
-        var assignRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
+        using var assignRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
         {
             Content = assignBody
         };
         assignRequest.Headers.TryAddWithoutValidation("If-Match", etag);
         
-        var assignResponse = await _authenticatedClient.SendAsync(assignRequest);
+        using var assignResponse = await _authenticatedClient.SendAsync(assignRequest);
         assignResponse.EnsureSuccessStatusCode();
         
         var incident = await assignResponse.Content.ReadFromJsonAsync<IncidentResponse>();
@@ -293,12 +290,12 @@ public class IncidentsControllerTests
         etag = assignResponse.Headers.ETag?.Tag;
         Assert.NotNull(etag);
         
-        var progressRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/start-progress");
+        using var progressRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/start-progress");
         progressRequest.Headers.TryAddWithoutValidation("If-Match", etag);
         
-        var progressResponse = await _authenticatedClient.SendAsync(progressRequest);
-        incident = await progressResponse.Content.ReadFromJsonAsync<IncidentResponse>();
+        using var progressResponse = await _authenticatedClient.SendAsync(progressRequest);
         Assert.Equal(HttpStatusCode.OK, progressResponse.StatusCode);
+        incident = await progressResponse.Content.ReadFromJsonAsync<IncidentResponse>();
         Assert.NotNull(incident);
         Assert.NotNull(progressResponse.Headers.ETag);
         Assert.Equal("InProgress", incident.Status);
@@ -318,13 +315,13 @@ public class IncidentsControllerTests
             Encoding.UTF8,
             "application/json");
         
-        var assignRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
+        using var assignRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/assign-engineer")
         {
             Content = assignBody
         };
         assignRequest.Headers.TryAddWithoutValidation("If-Match", etag);
         
-        var assignResponse = await _authenticatedClient.SendAsync(assignRequest);
+        using var assignResponse = await _authenticatedClient.SendAsync(assignRequest);
         assignResponse.EnsureSuccessStatusCode();
         
         var incident = await assignResponse.Content.ReadFromJsonAsync<IncidentResponse>();
@@ -334,10 +331,10 @@ public class IncidentsControllerTests
         etag = assignResponse.Headers.ETag?.Tag;
         Assert.NotNull(etag);
         
-        var progressRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/start-progress");
+        using var progressRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/start-progress");
         progressRequest.Headers.TryAddWithoutValidation("If-Match", etag);
         
-        var progressResponse = await _authenticatedClient.SendAsync(progressRequest);
+        using var progressResponse = await _authenticatedClient.SendAsync(progressRequest);
         progressResponse.EnsureSuccessStatusCode();
         
         incident = await progressResponse.Content.ReadFromJsonAsync<IncidentResponse>();
@@ -356,13 +353,13 @@ public class IncidentsControllerTests
         etag = progressResponse.Headers.ETag?.Tag;
         Assert.NotNull(etag);
         
-        var resolveRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/resolve")
+        using var resolveRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/incidents/{id}/resolve")
         {
             Content = resolveBody
         };
         resolveRequest.Headers.TryAddWithoutValidation("If-Match", etag);
         
-        var resolveResponse = await _authenticatedClient.SendAsync(resolveRequest);
+        using var resolveResponse = await _authenticatedClient.SendAsync(resolveRequest);
         Assert.Equal(HttpStatusCode.OK, resolveResponse.StatusCode);
         
         incident = await resolveResponse.Content.ReadFromJsonAsync<IncidentResponse>();
@@ -386,20 +383,18 @@ public class IncidentsControllerTests
             Encoding.UTF8,
             "application/json");
         
-        var createResponse = await _authenticatedClient.PostAsync("/api/incidents", body);
+        using var createResponse = await _authenticatedClient.PostAsync("/api/incidents", body);
         createResponse.EnsureSuccessStatusCode();
         
         var incident = await createResponse.Content.ReadFromJsonAsync<IncidentResponse>();
         Assert.NotNull(incident);
         Assert.True(incident.Id > 0, "Expected a valid incident ID from created incident");
         
-        var getResponse = await _authenticatedClient.GetAsync($"/api/incidents/{incident.Id}");
+        using var getResponse = await _authenticatedClient.GetAsync($"/api/incidents/{incident.Id}");
         getResponse.EnsureSuccessStatusCode();
 
         var etag = getResponse.Headers.ETag?.Tag;
         Assert.NotNull(etag);
-
-        // uint value = ETagHelper.TryParseIfMatch(etag) ?? 0;
         
         return (incident.Id, etag);
     }
